@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FriendChat</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #121212; color: #e0e0e0; margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        .chat-container { width: 100%; max-width: 600px; height: 90vh; background: #1e1e1e; border-radius: 12px; display: flex; flex-direction: column; box-shadow: 0 8px 24px rgba(0,0,0,0.5); overflow: hidden; }
+        .header { background: #2563eb; color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .header h2 { margin: 0; font-size: 1.2rem; }
+        .status { font-size: 0.8rem; background: rgba(0,0,0,0.2); padding: 4px 10px; border-radius: 20px; }
+        .settings-btn { background: none; border: none; color: white; cursor: pointer; font-size: 1.2rem; }
+        
+        #name-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-box { background: #2a2a2a; padding: 30px; border-radius: 12px; width: 90%; max-width: 400px; display: flex; flex-direction: column; gap: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.7); }
+        .modal-box h3 { margin: 0 0 10px 0; color: white; }
+        .modal-box input { padding: 12px; border-radius: 8px; border: 1px solid #444; background: #121212; color: white; font-size: 1rem; }
+        .modal-box button { padding: 12px; background: #2563eb; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 1rem; }
+
+        #chat-box { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+        
+        .message { background: #2c2c2c; padding: 10px 14px; border-radius: 10px; max-width: 85%; word-wrap: break-word; line-height: 1.4; align-self: flex-start; position: relative; }
+        .message.mine { background: #2563eb; align-self: flex-end; }
+        .msg-content { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .msg-text { font-size: 0.95rem; }
+        
+        .delete-btn { background: none; border: none; color: rgba(255,255,255,0.6); cursor: pointer; font-size: 1rem; font-weight: bold; padding: 0 2px; line-height: 1; transition: 0.2s; }
+        .delete-btn:hover { color: #ff4d4d; }
+
+        .input-area { display: flex; padding: 15px; background: #252525; gap: 10px; }
+        #msg-input { flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #444; background: #121212; color: white; font-size: 1rem; }
+        #send-btn { padding: 0 20px; background: #2563eb; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        #send-btn:hover { background: #1d4ed8; }
+        #send-btn:disabled { background: #555; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <div id="name-modal" style="display: none;">
+        <div class="modal-box">
+            <h3>Üdv a FriendChat-en! 💬</h3>
+            <p style="margin: 0; color: #aaa; font-size: 0.9rem;">Kérlek, add meg a neved, hogy a többiek lássák, ki írt:</p>
+            <input type="text" id="modal-name-input" placeholder="Pl. Ákos">
+            <button onclick="saveNameFromModal()">Mentés & Indulás</button>
+        </div>
+    </div>
+
+<div class="chat-container">
+    <div class="header">
+        <h2>💬 FriendChat</h2>
+        <span class="status" id="status-text">Betöltés...</span>
+        <button class="settings-btn" onclick="resetName()" title="Név változtatása">🔄</button>
+    </div>
+
+    <div id="chat-box"></div>
+
+    <div class="input-area">
+        <input type="text" id="msg-input" placeholder="Írj egy üzenetet..." onkeypress="if(event.key === 'Enter') sendMessage()">
+        <button id="send-btn" onclick="sendMessage()">Küldés</button>
+    </div>
+</div>
+
+<script>
+    // Pontos adatok a megadott GitHub link alapján:
+    const GITHUB_OWNER = "mamakati2026"; 
+    const GITHUB_REPO = "FriendChat";
+    const GITHUB_TOKEN = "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";
+
+    let lastContent = "";
+
+    window.onload = () => {
+        checkUserCookie();
+        fetchChat();
+        setInterval(fetchChat, 5000);
+    };
+
+    function checkUserCookie() {
+        let name = getCookie("fc_username") || localStorage.getItem('fc_name');
+        if (!name) {
+            document.getElementById('name-modal').style.display = 'flex';
+        } else {
+            setCookie("fc_username", name, 365);
+            localStorage.setItem('fc_name', name);
+        }
+    }
+
+    function saveNameFromModal() {
+        const inputName = document.getElementById('modal-name-input').value.trim();
+        if (inputName) {
+            setCookie("fc_username", inputName, 365);
+            localStorage.setItem('fc_name', inputName);
+            document.getElementById('name-modal').style.display = 'none';
+            setStatus("Név beállítva ✅");
+        } else {
+            alert("Kérlek, írj be egy nevet!");
+        }
+    }
+
+    function resetName() {
+        if (confirm("Szeretnéd megváltoztatni a neved?")) {
+            document.cookie = "fc_username=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
+            localStorage.removeItem('fc_name');
+            document.getElementById('name-modal').style.display = 'flex';
+        }
+    }
+
+    function setCookie(cname, cvalue, exdays) {
+        const d = new Date();
+        d.setTime(d.getTime() + (exdays * 24 * 60 * 60 * 1000));
+        let expires = "expires=" + d.toUTCString();
+        document.cookie = cname + "=" + cvalue + ";" + expires + ";path=/";
+    }
+
+    function getCookie(cname) {
+        let name = cname + "=";
+        let decodedCookie = decodeURIComponent(document.cookie);
+        let ca = decodedCookie.split(';');
+        for(let i = 0; i < ca.length; i++) {
+            let c = ca[i];
+            while (c.charAt(0) == ' ') {
+                c = c.substring(1);
+            }
+            if (c.indexOf(name) == 0) {
+                return c.substring(name.length, c.length);
+            }
+        }
+        return "";
+    }
+
+    function setStatus(text) {
+        document.getElementById('status-text').innerText = text;
+    }
+
+    async function fetchChat() {
+        try {
+            const response = await fetch('Chat.txt?t=' + new Date().getTime());
+            if (!response.ok) throw new Error("Nem található a Chat.txt");
+            
+            const text = await response.text();
+            if (text !== lastContent) {
+                lastContent = text;
+                renderMessages(text);
+                setStatus("Naprakész ✅");
+            }
+        } catch (err) {
+            setStatus("Várakozás a fájlra...");
+        }
+    }
+
+    function renderMessages(text) {
+        const box = document.getElementById('chat-box');
+        const myName = getCookie("fc_username") || localStorage.getItem('fc_name') || 'Én';
+        box.innerHTML = '';
+
+        const lines = text.split('\n');
+        lines.forEach((line, index) => {
+            if (!line.trim()) return;
+            
+            const div = document.createElement('div');
+            div.className = 'message';
+            
+            const match = line.match(/^\[(.*?)\]:\s*(.*)$/);
+            if (match) {
+                const fullSender = match[1];
+                const msg = match[2];
+                const isMine = fullSender.includes(myName);
+
+                if (isMine) {
+                    div.classList.add('mine');
+                    div.innerHTML = `
+                        <div class="msg-content">
+                            <div class="msg-text"><strong>${escapeHtml(fullSender)}</strong> >> ${escapeHtml(msg)}</div>
+                            <button class="delete-btn" onclick="deleteMessage(${index})" title="Üzenet törlése">×</button>
+                        </div>
+                    `;
+                } else {
+                    div.innerHTML = `<div class="msg-text"><strong>${escapeHtml(fullSender)}</strong> >> ${escapeHtml(msg)}</div>`;
+                }
+            } else {
+                div.innerText = line;
+            }
+            box.appendChild(div);
+        });
+        box.scrollTop = box.scrollHeight;
+    }
+
+    async function getGitHubFileInfo(apiUrl) {
+        const getRes = await fetch(apiUrl + '?t=' + new Date().getTime(), {
+            headers: { 'Authorization': `token ${GITHUB_TOKEN}` }
+        });
+        if (!getRes.ok) {
+            const errData = await getRes.json().catch(() => ({}));
+            throw new Error(`GitHub hiba (${getRes.status}): ${errData.message || 'Ellenőrizd a repó nevét és a tokent!'}`);
+        }
+        return await getRes.json();
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById('msg-input');
+        const btn = document.getElementById('send-btn');
+        const msg = input.value.trim();
+        if (!msg) return;
+
+        const name = getCookie("fc_username") || localStorage.getItem('fc_name');
+        if (!name) {
+            document.getElementById('name-modal').style.display = 'flex';
+            return;
+        }
+
+        btn.disabled = true;
+        setStatus("Küldés & Netlify ébresztése...");
+
+        const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/Chat.txt`;
+
+        try {
+            const fileData = await getGitHubFileInfo(apiUrl);
+            
+            let currentText = lastContent || "[Rendszer]: Üdv a FriendChat-en!";
+            if (typeof fileData.content === 'string' && fileData.content.length > 0) {
+                currentText = decodeBase64UTF8(fileData.content);
+            }
+            
+            const now = new Date();
+            const timeStr = now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
+            const newText = currentText.trim() + `\n[${name} (${timeStr})]: ${msg}`;
+
+            await updateGitHubFile(apiUrl, fileData.sha, newText, "Új üzenet küldése");
+            input.value = '';
+        } catch (err) {
+            alert(err.message);
+            setStatus("Hiba történt ❌");
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function deleteMessage(lineIndex) {
+        if (!confirm("Biztosan törölni szeretnéd ezt az üzenetet?")) return;
+
+        setStatus("Üzenet törlése...");
+        const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/Chat.txt`;
+
+        try {
+            const fileData = await getGitHubFileInfo(apiUrl);
+            
+            let currentText = lastContent || "";
+            if (typeof fileData.content === 'string' && fileData.content.length > 0) {
+                currentText = decodeBase64UTF8(fileData.content);
+            }
+
+            const lines = currentText.split('\n');
+            lines.splice(lineIndex, 1);
+            const newText = lines.join('\n');
+
+            await updateGitHubFile(apiUrl, fileData.sha, newText, "Üzenet törlése");
+        } catch (err) {
+            alert(err.message);
+            setStatus("Hiba történt ❌");
+        }
+    }
+
+    async function updateGitHubFile(apiUrl, sha, newText, commitMsg) {
+        const encodedContent = encodeBase64UTF8(newText);
+
+        const bodyData = {
+            message: commitMsg,
+            content: encodedContent
+        };
+        if (sha) {
+            bodyData.sha = sha;
+        }
+
+        const putRes = await fetch(apiUrl, {
+            method: 'PUT',
+            headers: {
+                'Authorization': `token ${GITHUB_TOKEN}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(bodyData)
+        });
+
+        if (putRes.ok) {
+            lastContent = newText;
+            renderMessages(newText);
+            setStatus("Netlify frissül (kb. 20 mp)...");
+        } else {
+            const errData = await putRes.json().catch(() => ({}));
+            throw new Error(`Mentési hiba (${putRes.status}): ${errData.message || 'Ismeretlen hiba'}`);
+        }
+    }
+
+    function encodeBase64UTF8(str) {
+        return btoa(encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, function(match, p1) {
+            return String.fromCharCode('0x' + p1);
+        }));
+    }
+
+    function decodeBase64UTF8(base64) {
+        const cleanBase64 = base64.replace(/\s/g, '');
+        const binString = atob(cleanBase64);
+        const bytes = Uint8Array.from(binString, (m) => m.codePointAt(0));
+        return new TextDecoder().decode(bytes);
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.innerText = text;
+        return div.innerHTML;
+    }
+</script>
+
+</body>
+</html>
